@@ -1,5 +1,13 @@
 # INFCOM-4 SG-FIT/LD demo  
 
+> [!WARNING]
+> **This demo is no longer maintained.** It was given at the INFCOM-4 SG-FIT side event on 25 November 2026, and this script records it as it was then. Some parts may no longer work: services may have changed or been switched off, and example files and dates (e.g. the ECMWF files for 4 November 2026 in Steps 2–3) are long gone from ECMWF's rolling open-data archive. The demo's own components are in this repository, so you can run your own versions:
+> - Step 2–3 tools: [grib-utils](grib-utils/)
+> - Step 4: [wis2downloader-demo](wis2downloader-demo/)
+> - Step 5: [ecmwf-stac](ecmwf-stac/), to build your own STAC catalogue
+> - Step 7: [ecmwf-virtual-cube](ecmwf-virtual-cube/), to build your own Icechunk (virtual Zarr) store
+> - Step 8: [metdx-demo-ui](../../metdx-demo-ui/)
+
 ## Contents
 
 - [Introduction](#introduction)
@@ -228,7 +236,7 @@ Example WIS2 Notification Message
 - For a notification about ECMWF forecast data, the URL will (likely) point to the open data server, with `"type": "application/grib;edition=2"` (GRIB2) [note: ECMWF publishes a large volume of forecast data, so they set `"cache": false` which means that Global Caches don’t cache the data and the notification messages published on the cache/# topic use URLs that point to the original location of the data on ECMWF’s servers]  
 11. Go back to the catalogue record; click “subscribe to data notifications” again; now click “add to wis2downloader” - the configuration is provided  
     * wis2downloader add-subscription --topic "cache/a/wis2/int-ecmwf/data/core/weather/prediction/forecast/medium-range/deterministic/global" [note: wis2downloader assumed to be subscribing to operational WIS2 Global Brokers]  
-12. The demo environment already has a deployment of wis2downloader running, configured to subscribe to this topic  
+12. The demo environment already has a deployment of wis2downloader running, configured to subscribe to this topic [note: to run your own version of this wis2downloader demo, see [docs/demo/wis2downloader-demo](wis2downloader-demo/) in this repository: Docker Compose on Linux]  
     - In a browser, go to [http://localhost:8088](http://localhost:8088) - this shows a custom dashboard for the wis2downloader instance  
     - You can see: files on disk, volume of data download, the newest file, the age at which files are purged (GRIB files build up volume fast!), active subscriptions, global broker configuration [note: the purge here is aggressive; in 24 hours this one topic delivers about 165 GB of unique GRIB2 data in about 1,600 files, counting each file once]  
     - You also have the option to “[Browse the downloaded files](http://localhost:8088/files/)”; click this to see the files [note: this topic also carries 0.25-degree IFS, AIFS and wave GRIBs, but this deployment filters on the path and downloads only `/ifs/0p1/oper/` files - mention that WIS2 provides mechanisms to help clients filter based on metadata in the notification message for only the files they want - avoiding downloading unnecessary files; see cookbook [3.3.2 Client Side Filtering](https://wmo-im.github.io/wis2-cookbook/cookbook/wis2-cookbook-DRAFT.html#_client_side_filtering) and [3.12. Advertising client side filters for data subscriptions in WCMP2 and WNM](https://wmo-im.github.io/wis2-cookbook/cookbook/wis2-cookbook-DRAFT.html#_advertising_client_side_filters_for_data_subscriptions_in_wcmp2_and_wnm)]  
@@ -240,10 +248,13 @@ Example WIS2 Notification Message
 ## Step 5: Standardise the index: STAC   
 ![slide-5-step-5.png](images/slide-5-step-5.png)  
 1. This is where the recommendations from SG-FIT start - Steps 1–4 are already used in WIS2  
-2. Show the links in the WCMP2 record: HTML [browser](https://6a6d74.github.io/ecmwf-stac/browser/), JSON [catalog](https://6a6d74.github.io/ecmwf-stac/stac/collection.json) [note: we use the `profile` attribute in the link block to distinguish the STAC collection resource from other collection resources; for a STAC static catalog the spec is: [https://schemas.stacspec.org/v1.0.0/collection-spec/json-schema/collection.json](https://schemas.stacspec.org/v1.0.0/collection-spec/json-schema/collection.json)]  
-3. Browse the STAC catalog: HTML [browser](https://6a6d74.github.io/ecmwf-stac/browser/), JSON [catalog](https://6a6d74.github.io/ecmwf-stac/stac/collection.json)  
+> [!NOTE]
+> The STAC catalogue and STAC Browser that were published for the demo are **no longer maintained**, and the links to them have been removed from this script. To browse the catalogue, build your own: [docs/demo/ecmwf-stac](ecmwf-stac/) in this repository has the code and instructions, both for building it on your own computer (Python) and for publishing it on GitHub Pages with a GitHub Actions workflow.
+
+2. Show the links in the WCMP2 record: an HTML link to STAC Browser and a JSON link to the STAC catalog (root Collection) [note: we use the `profile` attribute in the link block to distinguish the STAC collection resource from other collection resources; for a STAC static catalog the spec is: [https://schemas.stacspec.org/v1.0.0/collection-spec/json-schema/collection.json](https://schemas.stacspec.org/v1.0.0/collection-spec/json-schema/collection.json)]  
+3. Browse the STAC catalog in STAC Browser, and look at its JSON  
 4. Find the same GRIB and Index resources that were inspected/plotted in Steps 2 and 3  
-5. STAC browser is open-source; it reads JSON files that were automatically generated from the ECMWF open data using a python script; deployed as a workflow on GitHub it publishes the JSON resources to GitHub-Pages so they are publicly reachable; the workflow is scheduled to run once per hour to check for new open-data; generating the entire STAC catalogue takes only 1-2 minutes, reading the Index files rather than having to download the GRIBs themselves   
+5. STAC browser is open-source; it reads JSON files that were automatically generated from the ECMWF open data using a python script; deployed as a workflow on GitHub it publishes the JSON resources to GitHub-Pages so they are publicly reachable; the workflow is scheduled to run once per hour to check for new open-data; generating the entire STAC catalogue takes only 1-2 minutes, reading the Index files rather than having to download the GRIBs themselves [note: the script and the workflow are in [docs/demo/ecmwf-stac](ecmwf-stac/)]   
    - *Aside: First time only the workflow downloads one GRIB message per parameter, fetched by HTTP byte range to read names, units and the grid. This is cached in .cache/grib-metadata.json.*   
 6. TL;DR - the STAC catalog describes the set of GRIBs as a data-cube  
 7. How do STAC items compare with .index files? The Items are a small fraction of the size of the ECMWF index files for the same run …  
@@ -271,7 +282,11 @@ Example WIS2 Notification Message
 2. Show the link-block (`"type": "application/vnd+zarr"`) pointing to the Zarr store  
    - The Zarr store is an Icechunk manifest containing indexes onto GRIB files published by ECMWF onto Microsoft Planetary Computer (Azure);   
    - The indexes are built by a python script (on a local machine or as a GitHub workflow; indexing all ~80 runs takes under 10 minutes on a laptop, but about 30 minutes as a GitHub workflow, writing to R2 from a US runner) and written to an object bucket on Cloudflare R2 - you can see the URL in the link  
-   - In a browser, load the URL [https://pub-c0b5dafd5b604c39aea40eca9165a981.r2.dev/ifs-0p1-oper-azure](https://pub-c0b5dafd5b604c39aea40eca9165a981.r2.dev/ifs-0p1-oper-azure) - because the browser is asking (using HTTP headers) for content it understands, R2 returns the HTML landing page (also written by the python script); the landing page provides an overview of the Zarr dataset and some instructions to open it  
+   - In a browser, load the URL in the link - because the browser is asking (using HTTP headers) for content it understands, R2 returns the HTML landing page (also written by the python script); the landing page provides an overview of the Zarr dataset and some instructions to open it  
+
+> [!NOTE]
+> The Zarr (Icechunk) store that was published for the demo is **no longer maintained**, and its address has been removed from this script. To follow this step, build your own store: [docs/demo/ecmwf-virtual-cube](ecmwf-virtual-cube/) in this repository has the code and instructions. By default it builds the store on your own computer from the last week of ECMWF runs; it can also write to an S3-compatible bucket, locally or from a GitHub Actions workflow. The commands below are run in that folder.
+
 3. Let’s verify that we can access the Zarr   
    - First, let's take a look at what's in the Zarr store using a simple utility (`show_refs.py`) which reads metadata from the Icechunk manifest for chunks in the multi-dimensional array (e.g., chunk address `65/16/0/0`)  
 
@@ -304,17 +319,11 @@ chunk      init_time       lead_h  url                                          
 - For `pl` (pressure level) variables, the array dimensions are: `(init_time, lead_time, level, latitude, longitude)`.
 - A single "data cube" holds all the data for many model runs. This makes it very easy to work with large sets of data - users don't have to open many individual files (this is all handled by software libraries).
 - Now, we'll run a simple python utility smoke_test.py [note: use the local virtual python environment (venv): .venv/bin/python smoke_test.py ]  
-- This runs some end-to-end tests: open the Zarr and count the model runs, check a known value (London 2 m temperature, 5 Nov 12z +24 h = 10.54 °C), read a 48-hour series for London from the newest run, and plot a UK map for the next 09:00 UTC [note: plot is saved locally at ~/Development/ecmwf-virtual-cube/plots/smoke_2t_uk_<YYYYMMDDThhmm>.png ]   
+- This runs some end-to-end tests: open the Zarr and count the model runs, check a known value (London 2 m temperature, 5 Nov 12z +24 h = 10.54 °C; skipped if the store doesn't hold that run), read a 48-hour series for London from the newest run, and plot a UK map for the next 09:00 UTC [note: plot is saved locally at plots/smoke_2t_uk_<YYYYMMDDThhmm>.png in the ecmwf-virtual-cube folder]   
 4. Now, let’s do some interactive queries into the Zarr dataset using python notebooks … aim is to simulate how a scientific or data-analyst might use the data (e.g., for complex calculation, AI model training etc.) [note: local deployment of python notebooks in VS-Code]  
    - Exploring the ECMWF IFS 0.1° virtual cube: choose the location (Geneva), choose the time (22h local to the location), run the notebook: explore_cube.ipynb  
-       - In the "Settings: where and when" block, set the place ("Geneva" - looked up using a gazetteer) and time ("22:00" - adjusted to local time at the place).
+       - In the "Settings: which cube, where and when" block, set the place ("Geneva" - looked up using a gazetteer) and time ("22:00" - adjusted to local time at the place). `CUBE_STORE` says which Zarr store to open: by default the one you built.
        - See the simple functions to open and read the data [note: ecmwf_cube.py imports xarray at the top of the module (import xarray as xr), along with WrapperStore from zarr.storage; open_cube uses xarray to open each group (see code block 1 “Open the cube”)]  
-   - Something more complicated - Home Solar Forecast: choose location, how many/what type of solar panels, panel direction and tilt angle, etc.: solar_forecast.ipynb  
-       - credit Dr Lara Gunn (Met Office), based on her notebook *Home Solar Forecast: the algorithm*  
-       - Input your configuration in the "Settings" block - location (`PLACE`), solar panel information (number of `panels`, power output for each panel in `watts`, `azimuth` direction clockwise from north, and `tilt` angle).   
-       - The notebook steps through retrieving the required information; "The forecast data, from the cube" is where the data is retrieved, starting with a one-line statement to open the cube: `sfc = open_cube("sfc", repo=PUBLIC_REPO)`. You can see which runs are used below block 2 (e.g., `run 2026-11-06 00z: 41 lead times, +0 .. +174 h`).
-       - Next, the notebook calculates the sun position, clear-sky sunlight amounts, accumulations over time, solar panel outputs, daily totals. 
-       - The notebook finishes by estimating how much power a battery would charge, recommends when to run heavy appliances, and generates some charts.
 
 ![ecmwf-virtual-cube-architecture.png](images/47B626F6-A626-4526-9F6C-D6880BBB956C.png)  
 ![ecmwf-virtual-cube-architecture-workflow.png](images/C9876A37-EAFA-45A1-B155-77E19C365C2D.png)  

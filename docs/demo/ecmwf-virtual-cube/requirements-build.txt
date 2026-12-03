@@ -1,0 +1,14 @@
+# Building the cube and checking it (the GitHub workflow template): no rolodex, plotting or notebooks.
+xarray==2026.9.0
+zarr==3.4.2
+icechunk==2.3.1
+gribberish==1.9.0
+numpy==2.5.4
+pandas==3.1.1
+virtualizarr[grib,icechunk]==2.8.0
+obstore==0.12.1
+obspec-utils==0.9.0
+eccodes==2.50.0
+# obstore's Planetary Computer credential provider fetches SAS tokens with requests
+requests==2.34.2
+certifi==2026.10.23

@@ -1,0 +1,151 @@
+# Build or update the virtual cube in an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, ...)
+# from ECMWF's .index files.
+#
+# TEMPLATE: this file is not active in wmo-im/metdx-demo. To use it, copy the contents of
+# docs/demo/ecmwf-virtual-cube/ to the root of your own repository, move this file to
+# .github/workflows/update-cube.yml, and set the secrets and variables below
+# (Settings -> Secrets and variables -> Actions). See the README, "Building it with GitHub Actions".
+#
+# Secrets:    AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY  (write access to the bucket)
+# Variables:  ECMWF_CUBE_STORE       s3://bucket/prefix, where the cube is written
+#             AWS_ENDPOINT_URL       for non-AWS stores, e.g. https://<account>.r2.cloudflarestorage.com
+#             AWS_REGION             optional (default "auto" with an endpoint, as R2 expects)
+#             ECMWF_CUBE_PUBLIC_URL  optional: the cube's public https:// address, if you publish it;
+#                                    then the landing page is updated and the public cube is checked
+#
+# Controls:
+#  - Trigger: manual dispatch only (Actions tab, or `gh workflow run update-cube.yml`). To run it on
+#    a schedule, add a `schedule:` trigger. No pull_request, issue or comment triggers, so nobody
+#    outside the repository can start it. Running it needs write access to the repository.
+#  - Permissions: read-only GITHUB_TOKEN; the job never writes to the repository.
+#  - The bucket keys are secrets, given only to the steps that write.
+#  - Actions are pinned to full commit SHAs (release tag in the comment).
+#  - One run at a time (concurrency group), never cancelling a run in progress.
+#  - The update is one Icechunk commit on main: readers see the old cube or the new one,
+#    never a mixture, and older snapshots stay available.
+#  - By default nothing is written if the cube already holds every complete run.
+#  - After an update that wrote a new commit, cleanup.py deletes history older than keep_days
+#    (default 7). The current snapshot, and the one it replaced, are always kept.
+
+name: Update the virtual cube
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild and commit even if there are no new runs"
+        type: boolean
+        default: false
+      start:
+        description: "First run date to include (YYYY-MM-DD); empty = the last 7 days"
+        type: string
+        default: ""
+      keep_days:
+        description: "After an update, delete cube history older than this many days"
+        type: string
+        default: "7"
+      smoke_test:
+        description: "After the update, check the cube with smoke_test.py"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: virtual-cube
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"   # log each stage as it happens, with its timing
+  ECMWF_CUBE_STORE: ${{ vars.ECMWF_CUBE_STORE }}
+  ECMWF_CUBE_SOURCE: azure
+  ECMWF_CUBE_PUBLIC_URL: ${{ vars.ECMWF_CUBE_PUBLIC_URL }}
+  AWS_ENDPOINT_URL: ${{ vars.AWS_ENDPOINT_URL }}
+  AWS_REGION: ${{ vars.AWS_REGION }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    # writing many small references to a distant bucket is slow from a runner: allow time
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+
+      - name: Install Python dependencies
+        run: pip install -r requirements-build.txt
+
+      - name: Check inputs
+        env:
+          START: ${{ inputs.start }}
+          KEEP_DAYS: ${{ inputs.keep_days }}
+        run: |
+          [[ "$ECMWF_CUBE_STORE" == s3://*/* ]] || { echo "set the repository variable ECMWF_CUBE_STORE to s3://bucket/prefix"; exit 1; }
+          [ -z "$START" ] || [[ "$START" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "start must be YYYY-MM-DD, got: $START"; exit 1; }
+          [[ "$KEEP_DAYS" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "keep_days must be a number, got: $KEEP_DAYS"; exit 1; }
+
+      - name: Build and commit the references
+        id: build
+        env:
+          START: ${{ inputs.start }}
+          FORCE: ${{ inputs.force }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          args=(--update); [ "$FORCE" = "true" ] || args+=(--skip-unchanged); [ -z "$START" ] || args+=(--start "$START")
+          python build.py "${args[@]}" 2>&1 | grep -vE '^\s*$|WARN|at icechunk' | tee build.log
+          status="${PIPESTATUS[0]}"
+          grep -q '^wrote ' build.log && echo "wrote=true" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Delete history older than keep_days
+        if: steps.build.outputs.wrote == 'true'
+        env:
+          KEEP_DAYS: ${{ inputs.keep_days }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          python cleanup.py --keep-days "$KEEP_DAYS" 2>&1 | grep -vE '^\s*$|WARN|at icechunk' | tee cleanup.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: Update the landing page
+        if: steps.build.outputs.wrote == 'true' && env.ECMWF_CUBE_PUBLIC_URL != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          python landing.py 2>&1 | grep -vE '^\s*$|WARN|at icechunk'
+          exit "${PIPESTATUS[0]}"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Cube update"
+            echo '```'
+            grep -E 'complete runs|holds|unchanged|wrote' build.log || echo "no build log"
+            echo '```'
+            if [ -f cleanup.log ]; then echo "### Clean-up"; echo '```'; cat cleanup.log; echo '```'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the cube
+        if: inputs.smoke_test
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          repo="${ECMWF_CUBE_PUBLIC_URL:-$ECMWF_CUBE_STORE}"   # the public address if published: read it as users do
+          python smoke_test.py --no-map --repo "$repo" 2>&1 | grep -vE '^\s*$|WARN|at icechunk'
+          exit "${PIPESTATUS[0]}"
+
+      - name: Check the landing page
+        if: inputs.smoke_test && env.ECMWF_CUBE_PUBLIC_URL != ''
+        run: python landing.py --check 2>&1 | grep -vE '^\s*$|WARN|at icechunk'; exit "${PIPESTATUS[0]}"
