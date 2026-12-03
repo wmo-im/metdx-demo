@@ -445,10 +445,6 @@ _(time permitting)_
    - See the result  
    - Expand the steps to show the tool use  
   
-==TODO … @awarde96==  
-- Add the “open-data” skill to this MCP server - it doesn’t use EDR, but it’s still illustrative  
-- Request the EDR endpoint to be re-enabled - even for a short period to record a video snippet of it working (*the EDR endpoint is disabled because it really needs access control before it’s shared publicly*)  
-  
 ### Notes for the demo:  
 - Aim: show tool usage by an Agent (e.g., Claude or MistralAI)  
 - Claude in the chat can't add a connector to itself. Connectors are account settings, and it has no tool that changes your settings. The most it can do is explain the steps, or tell you which tools it currently has.  
