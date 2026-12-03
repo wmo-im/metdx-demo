@@ -14,6 +14,13 @@ An analysis-ready, cloud-native view of the ECMWF open-data IFS 0.1° determinis
 - **Where the cube goes:** by default a local folder, `data/ifs-0p1-oper.icechunk` in this folder. It can also go in any S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, …), and be published read-only on the web.
 - **Coverage:** by default the complete runs of the last 7 days. Runs are 00, 06, 12 and 18z; 00/12z go to 360 h and 06/18z to 144 h. ECMWF's 0.1° open data starts on 21 October 2026.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ecmwf-virtual-cube-architecture-dark.png">
+  <img src="docs/ecmwf-virtual-cube-architecture.png" alt="Architecture: ECMWF publishes GRIB2 files and .index files to Azure Blob Storage on Microsoft Planetary Computer, which also runs a free SAS token API. The cube, an Icechunk repository holding only references, is in a Cloudflare R2 bucket. On the host computer, xarray opens it with open_cube(); Icechunk (1) reads the references from R2 over HTTPS, (2) gets a SAS token, and (3) reads GRIB2 byte ranges from Azure; gribberish decodes them. build.py reads the .index files from Azure and writes the references to R2 with the bucket's keys.">
+</picture>
+
+The diagram shows the setup used for the demo: the cube in a Cloudflare R2 bucket, read over HTTPS. Cloudflare R2 is one example of where a cube can go. By default `build.py` writes it to a local folder; any S3-compatible bucket works too (see *Configuration*). The `--r2` option in the diagram was replaced by `ECMWF_CUBE_STORE=s3://…`.
+
 ## Quick start: build it and read it on your own computer
 
 You need Python 3.11 or later (tested with 3.13) and about 1 GB of disk for the packages. No accounts or keys: the Planetary Computer's read-only token is fetched automatically. From this folder (`docs/demo/ecmwf-virtual-cube` in a clone of [wmo-im/metdx-demo](https://github.com/wmo-im/metdx-demo)):
