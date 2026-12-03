@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.DS_Store
+# the cube you build (default location) and plots
+data/
+plots/
